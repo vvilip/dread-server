@@ -1,0 +1,72 @@
+name: dread
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dread
+      POSTGRES_USER: dread
+      POSTGRES_PASSWORD: ${DREAD_DB_PASSWORD:?DREAD_DB_PASSWORD missing in .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dread -d dread"]
+      interval: 5s
+      retries: 10
+    labels:
+      - com.centurylinklabs.watchtower.enable=false
+
+  dread-server:
+    build: ../
+    image: dread-server:local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DREAD_DB_URL: jdbc:postgresql://db:5432/dread
+      DREAD_DB_USER: dread
+      DREAD_DB_PASSWORD: ${DREAD_DB_PASSWORD}
+      DREAD_REGISTRATION_OPEN: ${DREAD_REGISTRATION_OPEN:-false}
+      DREAD_REGISTRATION_CODE: ${DREAD_REGISTRATION_CODE:-}
+      DREAD_STORAGE_PATH: /data/books
+      DREAD_CORS_ORIGINS: ${DREAD_CORS_ORIGINS:-*}
+      DREAD_TIMEZONE: ${DREAD_TIMEZONE:-Europe/Berlin}
+    volumes:
+      - books:/data
+    networks:
+      - internal
+    labels:
+      - com.centurylinklabs.watchtower.enable=false
+
+  dread-web:
+    build: ../../dread
+    image: dread-web:local
+    restart: unless-stopped
+    depends_on:
+      - dread-server
+    environment:
+      DREAD_SERVER_URL: http://dread-server:8080
+    networks:
+      - internal
+      - web
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=web
+      - traefik.http.routers.dread.rule=Host(`${DREAD_DOMAIN:?DREAD_DOMAIN missing in .env}`)
+      - traefik.http.routers.dread.tls=true
+      - traefik.http.routers.dread.tls.certResolver=${DREAD_CERT_RESOLVER:-lets-encrypt}
+      - traefik.http.services.dread.loadbalancer.server.port=8080
+      - com.centurylinklabs.watchtower.enable=false
+
+networks:
+  internal:
+  web:
+    external: true
+
+volumes:
+  db:
+  books:

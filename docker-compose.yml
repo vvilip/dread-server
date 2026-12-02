@@ -1,0 +1,47 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dread
+      POSTGRES_USER: dread
+      POSTGRES_PASSWORD: ${DREAD_DB_PASSWORD:-change-me}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dread -d dread"]
+      interval: 5s
+      retries: 10
+
+  dread-server:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DREAD_DB_URL: jdbc:postgresql://db:5432/dread
+      DREAD_DB_USER: dread
+      DREAD_DB_PASSWORD: ${DREAD_DB_PASSWORD:-change-me}
+      DREAD_REGISTRATION_OPEN: ${DREAD_REGISTRATION_OPEN:-false}
+      DREAD_REGISTRATION_CODE: ${DREAD_REGISTRATION_CODE:-}
+      DREAD_STORAGE_PATH: /data/books
+    volumes:
+      - books:/data
+    ports:
+      - "8080:8080"
+
+  dread-web:
+    build: ../dread
+    restart: unless-stopped
+    profiles: ["web"]
+    depends_on:
+      - dread-server
+    environment:
+      DREAD_SERVER_URL: http://dread-server:8080
+    ports:
+      - "8000:8080"
+
+volumes:
+  db:
+  books:

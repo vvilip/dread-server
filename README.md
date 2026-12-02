@@ -1,0 +1,43 @@
+# dread-server
+
+Self-hosted sync server for **dread** – stores your PDFs/EPUBs and keeps reading positions in sync between the web app ([`dread`](../dread)) and the mobile app ([`dread-mobile`](../dread-mobile)).
+
+Quarkus 4 · Java 21 · PostgreSQL · files on disk.
+
+## Run it (self-hosting)
+
+```bash
+cp .env.example .env              # set DREAD_DB_PASSWORD
+docker compose up -d              # server on :8080
+docker compose --profile web up -d   # + web app on :8000 (builds ../dread)
+```
+
+The first account you register becomes the owner; afterwards registration is closed unless `DREAD_REGISTRATION_OPEN=true`. To invite people without opening sign-ups to everyone, also set `DREAD_REGISTRATION_CODE` and share that code.
+Put a TLS reverse proxy (Caddy, Traefik, nginx) in front – the iOS app requires HTTPS for non-LAN servers.
+
+Backups: the `db` volume (metadata + positions) and the `books` volume (files + covers).
+
+## Configuration
+
+| Env | Default | |
+|---|---|---|
+| `DREAD_DB_URL` | `jdbc:postgresql://localhost:5432/dread` | JDBC URL |
+| `DREAD_DB_USER` / `DREAD_DB_PASSWORD` | `dread` / `dread` | DB credentials |
+| `DREAD_STORAGE_PATH` | `/data/books` | book files & covers |
+| `DREAD_REGISTRATION_OPEN` | `false` | allow sign-ups after the first user |
+| `DREAD_REGISTRATION_CODE` | – | invite code new users must enter (share it with people you invite) |
+| `DREAD_MAX_UPLOAD` | `512M` | max upload size |
+| `DREAD_CORS_ORIGINS` | `*` | allowed web origins |
+| `DREAD_TOKEN_TTL` | `P180D` | sliding token lifetime |
+
+## API
+
+See [docs/API.md](docs/API.md). Health: `GET /q/health`.
+
+## Development
+
+```bash
+./mvnw quarkus:dev     # dev services start PostgreSQL in Docker, API on :8080
+./mvnw test            # integration tests (Docker required)
+./mvnw formatter:format impsort:sort
+```
