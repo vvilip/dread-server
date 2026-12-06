@@ -40,9 +40,12 @@ Validation: username 3–32 chars `[a-zA-Z0-9_.-]`, case-insensitive (stored low
   "pageCount": 412,                 // nullable, last totalPages a reader reported
   "createdAt": "instant",
   "updatedAt": "instant",
-  "progress": Progress               // nullable
+  "progress": Progress,              // nullable
+  "owner": User                      // null for your own books; the lender for borrowed books
 }
 ```
+
+`GET /api/books` lists your own books **and** books you currently borrow (`owner` set). For a borrowed book, `status`, `finishedAt` and `progress` are your own – the owner's reading state is never shown or changed. Borrowers may read the file, read/write progress and `PATCH` only `status`; renaming, `DELETE` and `PUT /cover` answer `403`. Once a loan ends the book returns `404` for the borrower; their progress is kept and comes back if they borrow it again. Covers (`GET /api/books/{id}/cover`) are also visible to accepted friends of the owner.
 
 | Method | Path | Body | Response |
 |---|---|---|---|
@@ -87,6 +90,94 @@ Clients group the library into shelves by `status` (Planned · Reading · Done).
 Conflict resolution is last-write-wins on the client-supplied `updatedAt`. Clients should debounce writes (~1.5 s) and queue them while offline.
 When `totalPages` is sent, it becomes the book's `pageCount`. When both the stored and the incoming progress carry `page`, the forward page delta is recorded as reading activity (see Stats); writes marked `jumped` are never counted, unmarked moves faster than one page per 15 s are treated as jumps too, pages are only credited beyond the furthest page already credited (jumping back and re-reading does not count twice), and active time per write is capped at 10 min. `page`/`totalPages` ≤ 100000 and `page ≤ totalPages`, otherwise `400`. Activity of deleted books stays in `days`/`pagesRead` but not in `books`.
 
+## Friends
+
+Find people by exact username (case-insensitive); there is no user directory. A friendship needs a request and an accept.
+
+```json
+// GET /api/friends
+{
+  "friends":  [ { "id": "uuid", "username": "bob", "since": "instant" } ],   // sorted by username
+  "incoming": [ FriendRequest ],     // requests others sent you
+  "outgoing": [ FriendRequest ]      // requests you sent
+}
+// FriendRequest
+{ "id": "uuid", "user": User, "createdAt": "instant" }   // user = the other person
+```
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | `/api/friends` | – | `200` as above |
+| POST | `/api/friends` | `{"username"}` | `201 FriendRequest` · `200 Friend` if they had already asked you (the request is accepted) · `404` unknown username · `400` yourself · `409` already friends or already requested |
+| POST | `/api/friends/requests/{id}/accept` | – | `200 Friend` · `404` unless you are the addressee of a pending request |
+| DELETE | `/api/friends/requests/{id}` | – | `204` decline (addressee) or withdraw (sender) · `404` |
+| DELETE | `/api/friends/{userId}` | – | `204` unfriend; ends all loans between you in both directions · `404` |
+| GET | `/api/friends/{userId}/books` | – | `200 FriendBook[]` (their whole library) · `404` unless you are friends |
+
+```json
+// FriendBook
+{ "id": "uuid", "title": "Dune", "author": "Frank Herbert", "format": "EPUB", "hasCover": true,
+  "pageCount": 412, "access": "NONE" }   // "NONE" | "REQUESTED" | "BORROWED" – your loan state for this book
+```
+
+## Loans
+
+Borrowing means read access to the owner's file with your own progress; nothing is copied and the owner keeps reading. A loan covers one book (`book` set) or the owner's **whole library**, including books added later (`book` null).
+
+```json
+// Loan
+{
+  "id": "uuid",
+  "owner": User,
+  "borrower": User,
+  "book": { "id": "uuid", "title": "Dune", "author": "Frank Herbert", "format": "EPUB", "hasCover": true },  // null = whole library
+  "status": "PENDING",               // "PENDING" | "ACTIVE"
+  "createdAt": "instant",
+  "acceptedAt": "instant"            // nullable
+}
+```
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | `/api/loans` | – | `200 {"incoming": Loan[], "outgoing": Loan[]}` – incoming: you lend, outgoing: you borrow; newest first |
+| POST | `/api/loans` | `{"bookId"}` or `{"ownerId"}` (whole library) | `201 Loan` (`PENDING`) · `400` neither/both or your own · `404` not friends or unknown book · `409` already requested/borrowed |
+| POST | `/api/loans/{id}/accept` | – | `200 Loan` (`ACTIVE`) · `404` unless you own a pending loan |
+| DELETE | `/api/loans/{id}` | – | `204` – owner: decline or revoke; borrower: withdraw or return · `404` |
+
+## Quotes
+
+Private highlights. A quote stores the selected text plus an `anchor` that clients use to re-highlight the passage and jump to it. Quotes outlive the book: if the book is deleted (or a loan ends) the quote stays with `readable: false`, `bookId` becomes `null` after deletion, and `bookTitle`/`bookAuthor` are a snapshot taken when the quote was saved.
+
+```json
+// Quote
+{
+  "id": "uuid",
+  "bookId": "uuid",                  // null once the book was deleted
+  "bookTitle": "Dune",
+  "bookAuthor": "Frank Herbert",     // nullable
+  "text": "Fear is the mind-killer.",
+  "note": "for the fridge",          // nullable
+  "anchor": "epubcfi(/6/14!/4/2,/1:0,/1:24)",
+  "page": 12,                        // nullable, for display/sorting
+  "percentage": 0.08,                // nullable, 0..1
+  "readable": true,                  // you can currently open the book
+  "createdAt": "instant",
+  "updatedAt": "instant"
+}
+```
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | `/api/quotes?bookId=` | – | `200 Quote[]`, newest first; `bookId` optional filter |
+| POST | `/api/quotes` | `{"bookId","text","anchor","page"?,"percentage"?,"note"?}` | `201 Quote` · `404` book you cannot read · `400` blank/oversized `text` (≤ 5000) or `anchor` (≤ 4000), `note` ≤ 1000 |
+| PATCH | `/api/quotes/{id}` | `{"note"}` (blank clears) | `200 Quote` · `404` |
+| DELETE | `/api/quotes/{id}` | – | `204` · `404` |
+
+### Anchor format (shared by web and mobile)
+
+- **EPUB:** the epub.js CFI range of the selection, e.g. `epubcfi(/6/14!/4/2,/1:0,/1:24)`; highlight with `rendition.annotations.highlight(cfi)`, jump with `rendition.display(cfi)`.
+- **PDF:** `pdf:<page>:<start>-<end>` – 1-based page; `start`/`end` are character offsets (end exclusive) into the page's pdf.js text layer text, i.e. the concatenation of all text nodes inside `.textLayer` in DOM order, ignoring helper elements such as `.endOfContent`. Both clients use pdf.js 6.5.438 `TextLayer`, so offsets are stable across clients. A selection spanning pages is stored on the page where it starts and clamped to that page's end.
+
 ## Stats
 
 `GET /api/stats?from=YYYY-MM-DD&to=YYYY-MM-DD` (both optional; default: the last 365 days up to today, server time zone `DREAD_TIMEZONE`, default `Europe/Berlin`).
@@ -106,7 +197,7 @@ When `totalPages` is sent, it becomes the book's `pageCount`. When both the stor
   ]
 }
 ```
-`400` when `from` is after `to` or the range exceeds 3 years.
+`400` when `from` is after `to` or the range exceeds 3 years. Totals, `booksFinished` and `books` include borrowed books with your own status.
 
 ## Errors
 

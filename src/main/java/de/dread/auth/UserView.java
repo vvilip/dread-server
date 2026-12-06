@@ -4,7 +4,7 @@ import java.util.UUID;
 
 public record UserView(UUID id, String username) {
 
-    static UserView of(User user) {
+    public static UserView of(User user) {
         return new UserView(user.id, user.username);
     }
 }

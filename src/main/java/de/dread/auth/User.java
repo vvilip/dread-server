@@ -1,6 +1,8 @@
 package de.dread.auth;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -34,6 +36,9 @@ public class User extends WithId.AutoUUID implements ManagedEntity.CustomId {
 
         @Find
         Optional<User> findByUsername(String username);
+
+        @HQL("where id in :ids")
+        List<User> withIds(Collection<UUID> ids);
 
         @HQL("select count(*) from User")
         long countAll();

@@ -40,14 +40,14 @@ public class BookResource {
 
     @GET
     public List<BookView> list() {
-        return books.list(currentUser.id()).stream().map(BookView::of).toList();
+        return books.views(books.shelf(currentUser.id()));
     }
 
     @POST
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     public Response upload(BookUpload upload) {
         UploadResult result = books.upload(currentUser.id(), upload);
-        BookView view = BookView.of(result.book());
+        BookView view = books.view(new ShelfEntry(result.book(), result.book(), true));
         if (!result.created()) {
             return Response.ok(view).build();
         }
@@ -57,13 +57,13 @@ public class BookResource {
     @GET
     @Path("/{id}")
     public BookView get(@PathParam("id") UUID id) {
-        return BookView.of(books.get(currentUser.id(), id));
+        return books.view(books.get(currentUser.id(), id));
     }
 
     @PATCH
     @Path("/{id}")
     public BookView patch(@PathParam("id") UUID id, @Valid @NotNull BookPatch patch) {
-        return BookView.of(books.patch(currentUser.id(), id, patch));
+        return books.view(books.patch(currentUser.id(), id, patch));
     }
 
     @DELETE

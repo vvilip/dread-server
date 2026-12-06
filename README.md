@@ -4,6 +4,8 @@ Self-hosted sync server for **dread** – stores your PDFs/EPUBs and keeps readi
 
 Quarkus 4 · Java 21 · PostgreSQL · files on disk.
 
+Besides syncing, the server supports **friends** (added by exact username, request + accept), **loans** (borrow a single book or a friend's whole library, including future books; the owner accepts, declines or revokes; borrowers read with their own progress) and private **quotes** (saved text selections with an optional note).
+
 ## Run it (self-hosting)
 
 ```bash
@@ -32,7 +34,7 @@ Backups: the `db` volume (metadata + positions) and the `books` volume (files + 
 
 ## API
 
-See [docs/API.md](docs/API.md). Health: `GET /q/health`.
+See [docs/API.md](docs/API.md) (including the friends, loans and quotes endpoints). Health: `GET /q/health`.
 
 ## Development
 

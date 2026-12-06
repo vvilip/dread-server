@@ -18,7 +18,9 @@ import jakarta.ws.rs.core.Response.Status;
 
 import de.dread.DreadConfig;
 import de.dread.books.Book;
+import de.dread.books.BookService;
 import de.dread.books.BookStatus;
+import de.dread.books.ShelfEntry;
 import de.dread.common.ApiErrors;
 
 @ApplicationScoped
@@ -28,10 +30,10 @@ public class StatsService {
     static final int MAX_YEARS = 3;
 
     private final ReadingActivity.Repo activities;
-    private final Book.Repo books;
+    private final BookService books;
     private final DreadConfig config;
 
-    StatsService(ReadingActivity.Repo activities, Book.Repo books, DreadConfig config) {
+    StatsService(ReadingActivity.Repo activities, BookService books, DreadConfig config) {
         this.activities = activities;
         this.books = books;
         this.config = config;
@@ -47,8 +49,9 @@ public class StatsService {
         }
 
         List<ReadingActivity> range = activities.inRange(userId, from, to);
-        List<Book> library = books.listForOwner(userId);
-        Map<UUID, Book> byId = library.stream().collect(Collectors.toMap(book -> book.id, Function.identity()));
+        List<ShelfEntry> library = books.shelf(userId);
+        Map<UUID, ShelfEntry> byId = library.stream()
+                .collect(Collectors.toMap(entry -> entry.book().id, Function.identity()));
 
         Map<LocalDate, long[]> perDay = new TreeMap<>();
         Map<UUID, long[]> perBook = new TreeMap<>();
@@ -67,7 +70,7 @@ public class StatsService {
 
         Instant rangeStart = from.atStartOfDay(zone).toInstant();
         Instant rangeEnd = to.plusDays(1).atStartOfDay(zone).toInstant();
-        long finished = library.stream().map(book -> book.finishedAt).filter(Objects::nonNull)
+        long finished = library.stream().map(entry -> entry.state().finishedTime()).filter(Objects::nonNull)
                 .filter(at -> !at.isBefore(rangeStart) && at.isBefore(rangeEnd)).count();
 
         StatsTotals totals = new StatsTotals(library.size(), count(library, BookStatus.PLANNED),
@@ -82,13 +85,14 @@ public class StatsService {
         sums[1] += activity.seconds;
     }
 
-    private static BookStats bookStats(Book book, long[] sums) {
+    private static BookStats bookStats(ShelfEntry entry, long[] sums) {
         Double pagesPerHour = sums[1] > 0 ? Math.round(sums[0] * 36000.0 / sums[1]) / 10.0 : null;
-        return new BookStats(book.id, book.title, book.author, book.status, book.finishedAt, sums[0], sums[1],
-                pagesPerHour);
+        Book book = entry.book();
+        return new BookStats(book.id, book.title, book.author, entry.state().shelfStatus(),
+                entry.state().finishedTime(), sums[0], sums[1], pagesPerHour);
     }
 
-    private static long count(List<Book> library, BookStatus status) {
-        return library.stream().filter(book -> book.status == status).count();
+    private static long count(List<ShelfEntry> library, BookStatus status) {
+        return library.stream().filter(entry -> entry.state().shelfStatus() == status).count();
     }
 }
