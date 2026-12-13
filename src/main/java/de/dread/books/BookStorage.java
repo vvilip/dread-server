@@ -73,9 +73,24 @@ public class BookStorage {
         return root.resolve(bookId + ".cover");
     }
 
+    public Path locationsPath(UUID bookId) {
+        return root.resolve(bookId + ".locations");
+    }
+
+    public void commitLocations(UUID bookId, byte[] content) throws IOException {
+        Path staged = createStagingFile();
+        try {
+            Files.write(staged, content);
+            moveAtomically(staged, locationsPath(bookId));
+        } finally {
+            Files.deleteIfExists(staged);
+        }
+    }
+
     public void delete(UUID bookId) {
         discard(bookPath(bookId));
         discard(coverPath(bookId));
+        discard(locationsPath(bookId));
     }
 
     public void discard(Path path) {

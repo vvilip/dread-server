@@ -45,7 +45,7 @@ Validation: username 3–32 chars `[a-zA-Z0-9_.-]`, case-insensitive (stored low
 }
 ```
 
-`GET /api/books` lists your own books **and** books you currently borrow (`owner` set). For a borrowed book, `status`, `finishedAt` and `progress` are your own – the owner's reading state is never shown or changed. Borrowers may read the file, read/write progress and `PATCH` only `status`; renaming, `DELETE` and `PUT /cover` answer `403`. Once a loan ends the book returns `404` for the borrower; their progress is kept and comes back if they borrow it again. Covers (`GET /api/books/{id}/cover`) are also visible to accepted friends of the owner.
+`GET /api/books` lists your own books **and** books you currently borrow (`owner` set). For a borrowed book, `status`, `finishedAt` and `progress` are your own – the owner's reading state is never shown or changed. Borrowers may read the file, read/write progress and EPUB locations and `PATCH` only `status`; renaming, `DELETE` and `PUT /cover` answer `403`. Once a loan ends the book returns `404` for the borrower; their progress is kept and comes back if they borrow it again. Covers (`GET /api/books/{id}/cover`) are also visible to accepted friends of the owner.
 
 | Method | Path | Body | Response |
 |---|---|---|---|
@@ -57,6 +57,8 @@ Validation: username 3–32 chars `[a-zA-Z0-9_.-]`, case-insensitive (stored low
 | GET | `/api/books/{id}/file` | – | `200` raw bytes, `Content-Type: application/pdf` or `application/epub+zip`, `ETag: "<sha256>"` |
 | GET | `/api/books/{id}/cover` | – | `200` image bytes · `404` no cover |
 | PUT | `/api/books/{id}/cover` | raw image body, `Content-Type: image/jpeg\|png\|webp` | `204` · `415` body is not a JPEG/PNG/WebP image |
+| GET | `/api/books/{id}/locations` | – | `200` JSON array of EPUB CFIs · `404` none shared yet |
+| PUT | `/api/books/{id}/locations` | JSON array of 1–200 000 EPUB CFIs (`epubcfi(…)`, at most 1000 characters inside the parentheses), as produced by epub.js `locations.save()` with 1600 text characters per location | `204` · `400` not an EPUB, or not a non-empty list of CFIs |
 
 `title`/`author` max 500 chars (`400` otherwise). Cover images are verified by magic bytes; an invalid upload cover is ignored. Format is detected from file magic bytes (`%PDF` / ZIP with `mimetype` = `application/epub+zip`), not from the filename.
 Books of another user are always `404`.

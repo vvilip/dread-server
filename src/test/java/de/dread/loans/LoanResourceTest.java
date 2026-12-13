@@ -11,6 +11,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -90,6 +91,23 @@ class LoanResourceTest {
                 .body("[0].owner.username", equalTo(owner.username())).body("[0].status", equalTo("PLANNED"));
         as(borrower.token()).get("/api/books/" + bookId + "/file").then().statusCode(200);
         as(owner.token()).get("/api/books").then().body("[0].owner", nullValue());
+    }
+
+    @Test
+    void borrowerSharesTheLocationsOfABorrowedEpub() {
+        // given
+        bookId = as(owner.token()).multiPart("file", "a.epub", Fixtures.epub(), "application/octet-stream")
+                .post("/api/books").then().statusCode(201).extract().path("id");
+        borrowBook();
+        List<String> locations = List.of("epubcfi(/6/2!/4/1:0)");
+
+        // when
+        as(borrower.token()).contentType("application/json").body(locations).put("/api/books/" + bookId + "/locations")
+                .then().statusCode(204);
+
+        // then
+        as(owner.token()).get("/api/books/" + bookId + "/locations").then().statusCode(200).body("$",
+                contains(locations.toArray()));
     }
 
     @Test
