@@ -112,8 +112,13 @@ public class FriendService {
     }
 
     @Transactional
-    public List<FriendBookView> library(UUID userId, UUID friendId) {
+    public void requireFriends(UUID userId, UUID friendId) {
         friendships.between(userId, friendId).filter(Friendship::accepted).orElseThrow(ApiErrors::notFound);
+    }
+
+    @Transactional
+    public List<FriendBookView> library(UUID userId, UUID friendId) {
+        requireFriends(userId, friendId);
         List<Loan> mine = loans.fromOwner(userId, friendId);
         return books.sharedBy(friendId).stream().map(book -> new FriendBookView(book.id, book.title, book.author,
                 book.format, book.coverType != null, book.pageCount, lendingState(book, mine))).toList();

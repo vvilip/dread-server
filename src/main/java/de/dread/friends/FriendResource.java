@@ -14,6 +14,8 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
 import de.dread.auth.CurrentUser;
+import de.dread.stats.ActivityView;
+import de.dread.stats.StatsService;
 import io.quarkus.security.Authenticated;
 
 @Path("/api/friends")
@@ -21,10 +23,12 @@ import io.quarkus.security.Authenticated;
 public class FriendResource {
 
     private final FriendService friends;
+    private final StatsService stats;
     private final CurrentUser currentUser;
 
-    FriendResource(FriendService friends, CurrentUser currentUser) {
+    FriendResource(FriendService friends, StatsService stats, CurrentUser currentUser) {
         this.friends = friends;
+        this.stats = stats;
         this.currentUser = currentUser;
     }
 
@@ -66,5 +70,12 @@ public class FriendResource {
     @Path("/{userId}/books")
     public List<FriendBookView> library(@PathParam("userId") UUID userId) {
         return friends.library(currentUser.id(), userId);
+    }
+
+    @GET
+    @Path("/{userId}/activity")
+    public ActivityView activity(@PathParam("userId") UUID userId) {
+        friends.requireFriends(currentUser.id(), userId);
+        return stats.activity(userId);
     }
 }

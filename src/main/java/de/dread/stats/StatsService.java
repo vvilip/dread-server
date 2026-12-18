@@ -53,17 +53,14 @@ public class StatsService {
         Map<UUID, ShelfEntry> byId = library.stream()
                 .collect(Collectors.toMap(entry -> entry.book().id, Function.identity()));
 
-        Map<LocalDate, long[]> perDay = new TreeMap<>();
         Map<UUID, long[]> perBook = new TreeMap<>();
         for (ReadingActivity activity : range) {
-            add(perDay.computeIfAbsent(activity.day, day -> new long[2]), activity);
             if (activity.bookId != null && byId.containsKey(activity.bookId)) {
                 add(perBook.computeIfAbsent(activity.bookId, id -> new long[2]), activity);
             }
         }
 
-        List<DayStats> days = perDay.entrySet().stream().filter(entry -> entry.getValue()[0] > 0)
-                .map(entry -> new DayStats(entry.getKey(), entry.getValue()[0], entry.getValue()[1])).toList();
+        List<DayStats> days = perDay(range);
         List<BookStats> bookStats = perBook.entrySet().stream()
                 .map(entry -> bookStats(byId.get(entry.getKey()), entry.getValue()))
                 .sorted(Comparator.comparingLong(BookStats::pages).reversed()).toList();
@@ -78,6 +75,20 @@ public class StatsService {
 
         return new StatsView(from, to, days.stream().mapToLong(DayStats::pages).sum(),
                 days.stream().mapToLong(DayStats::seconds).sum(), finished, totals, days, bookStats);
+    }
+
+    @Transactional
+    public ActivityView activity(UUID userId) {
+        LocalDate to = LocalDate.now(config.timezone());
+        LocalDate from = to.minusDays(DEFAULT_DAYS - 1L);
+        return new ActivityView(from, to, perDay(activities.inRange(userId, from, to)));
+    }
+
+    private static List<DayStats> perDay(List<ReadingActivity> range) {
+        Map<LocalDate, long[]> perDay = new TreeMap<>();
+        range.forEach(activity -> add(perDay.computeIfAbsent(activity.day, day -> new long[2]), activity));
+        return perDay.entrySet().stream().filter(entry -> entry.getValue()[0] > 0)
+                .map(entry -> new DayStats(entry.getKey(), entry.getValue()[0], entry.getValue()[1])).toList();
     }
 
     private static void add(long[] sums, ReadingActivity activity) {

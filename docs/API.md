@@ -119,6 +119,7 @@ Find people by exact username (case-insensitive); there is no user directory. A 
 | DELETE | `/api/friends/requests/{id}` | – | `204` decline (addressee) or withdraw (sender) · `404` |
 | DELETE | `/api/friends/{userId}` | – | `204` unfriend; ends all loans between you in both directions · `404` |
 | GET | `/api/friends/{userId}/books` | – | `200 FriendBook[]` (their library without private books) · `404` unless you are friends |
+| GET | `/api/friends/{userId}/activity` | – | `200 {from, to, days: [{date, pages, seconds}]}` their pages read per day over the last 365 days, no book titles · `404` unless you are friends |
 
 ```json
 // FriendBook
