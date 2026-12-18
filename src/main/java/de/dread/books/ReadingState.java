@@ -10,6 +10,10 @@ public interface ReadingState {
 
     Integer furthestPageRead();
 
+    Integer rating();
+
+    void rate(Integer rating);
+
     ReadingProgress currentProgress();
 
     void changeStatus(BookStatus status);

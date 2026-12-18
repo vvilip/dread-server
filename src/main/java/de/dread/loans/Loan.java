@@ -73,5 +73,8 @@ public class Loan extends WithId.AutoUUID implements ManagedEntity.CustomId {
 
         @HQL("delete from Loan where (ownerId = :a and borrowerId = :b) or (ownerId = :b and borrowerId = :a)")
         int deleteBetween(UUID a, UUID b);
+
+        @HQL("delete from Loan where bookId = :bookId")
+        int deleteForBook(UUID bookId);
     }
 }

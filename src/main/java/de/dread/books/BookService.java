@@ -156,16 +156,30 @@ public class BookService {
     @Transactional
     public ShelfEntry patch(UUID userId, UUID bookId, BookPatch patch) {
         ShelfEntry entry = readable(userId, bookId, true);
-        if (!entry.owned() && (patch.title() != null || patch.author() != null)) {
+        if (!entry.owned() && (patch.title() != null || patch.author() != null || patch.privateBook() != null)) {
             throw onlyOwner();
         }
         if (patch.status() != null && patch.status() != entry.state().shelfStatus()) {
             entry.state().changeStatus(patch.status());
         }
+        if (patch.rating() != null) {
+            entry.state().rate(patch.rating() == 0 ? null : patch.rating());
+        }
         if (entry.owned()) {
             rename(entry.book(), patch);
+            share(entry.book(), patch.privateBook());
         }
         return entry;
+    }
+
+    private void share(Book book, Boolean privateBook) {
+        if (privateBook == null || privateBook == book.privateBook) {
+            return;
+        }
+        book.privateBook = privateBook;
+        if (privateBook) {
+            loans.deleteForBook(book.id);
+        }
     }
 
     private static void rename(Book book, BookPatch patch) {
@@ -196,7 +210,7 @@ public class BookService {
     @Transactional
     public StoredFile cover(UUID userId, UUID bookId) {
         Book book = books.findById(bookId);
-        if (book == null || !book.ownerId.equals(userId) && !areFriends(userId, book.ownerId)) {
+        if (book == null || !book.ownerId.equals(userId) && (book.privateBook || !areFriends(userId, book.ownerId))) {
             throw ApiErrors.notFound();
         }
         if (book.coverType == null) {
@@ -271,7 +285,8 @@ public class BookService {
         if (book.ownerId.equals(userId)) {
             return new ShelfEntry(book, book, true);
         }
-        if (loans.countGranting(userId, book.ownerId, book.id, LoanStatus.ACTIVE, FriendshipStatus.ACCEPTED) == 0) {
+        if (book.privateBook || loans.countGranting(userId, book.ownerId, book.id, LoanStatus.ACTIVE,
+                FriendshipStatus.ACCEPTED) == 0) {
             throw ApiErrors.notFound();
         }
         ReaderState state = readerStates.find(userId, book.id).orElseGet(() -> {

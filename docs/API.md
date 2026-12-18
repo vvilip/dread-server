@@ -37,6 +37,8 @@ Validation: username 3–32 chars `[a-zA-Z0-9_.-]`, case-insensitive (stored low
   "hasCover": true,
   "status": "READING",              // "PLANNED" | "READING" | "DONE"
   "finishedAt": "instant",          // nullable, set while status is DONE
+  "rating": 4,                       // nullable, 1–5 stars of the current reader
+  "private": false,                  // owner only: hidden from friends; always false for borrowed books
   "pageCount": 412,                 // nullable, last totalPages a reader reported
   "createdAt": "instant",
   "updatedAt": "instant",
@@ -45,14 +47,16 @@ Validation: username 3–32 chars `[a-zA-Z0-9_.-]`, case-insensitive (stored low
 }
 ```
 
-`GET /api/books` lists your own books **and** books you currently borrow (`owner` set). For a borrowed book, `status`, `finishedAt` and `progress` are your own – the owner's reading state is never shown or changed. Borrowers may read the file, read/write progress and EPUB locations and `PATCH` only `status`; renaming, `DELETE` and `PUT /cover` answer `403`. Once a loan ends the book returns `404` for the borrower; their progress is kept and comes back if they borrow it again. Covers (`GET /api/books/{id}/cover`) are also visible to accepted friends of the owner.
+`GET /api/books` lists your own books **and** books you currently borrow (`owner` set). For a borrowed book, `status`, `finishedAt`, `rating` and `progress` are your own – the owner's reading state is never shown or changed. Borrowers may read the file, read/write progress and EPUB locations and `PATCH` only `status` and `rating`; renaming, `private`, `DELETE` and `PUT /cover` answer `403`. Once a loan ends the book returns `404` for the borrower; their progress is kept and comes back if they borrow it again. Covers (`GET /api/books/{id}/cover`) are also visible to accepted friends of the owner, except for private books.
+
+A private book is left out of `GET /api/friends/{userId}/books`, cannot be requested (`404`) and is not lent through a whole-library loan. Making a book private deletes the loans of that single book.
 
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/api/books` | – | `200 Book[]`, ordered by last read (`progress.updatedAt` desc), then `createdAt` desc |
 | POST | `/api/books` | `multipart/form-data`: `file` (required, PDF or EPUB), `cover` (optional image/jpeg\|png\|webp), `title` (optional, defaults to filename without extension), `author` (optional) | `201 Book` · `200 Book` if the same file (sha256) already exists for this user · `415` unsupported format |
 | GET | `/api/books/{id}` | – | `200 Book` · `404` |
-| PATCH | `/api/books/{id}` | `{"title"?, "author"?, "status"?}` | `200 Book` |
+| PATCH | `/api/books/{id}` | `{"title"?, "author"?, "status"?, "rating"?, "private"?}` – `rating` 1–5, `0` clears it | `200 Book` · `400` rating outside 0–5 |
 | DELETE | `/api/books/{id}` | – | `204` |
 | GET | `/api/books/{id}/file` | – | `200` raw bytes, `Content-Type: application/pdf` or `application/epub+zip`, `ETag: "<sha256>"` |
 | GET | `/api/books/{id}/cover` | – | `200` image bytes · `404` no cover |
@@ -114,7 +118,7 @@ Find people by exact username (case-insensitive); there is no user directory. A 
 | POST | `/api/friends/requests/{id}/accept` | – | `200 Friend` · `404` unless you are the addressee of a pending request |
 | DELETE | `/api/friends/requests/{id}` | – | `204` decline (addressee) or withdraw (sender) · `404` |
 | DELETE | `/api/friends/{userId}` | – | `204` unfriend; ends all loans between you in both directions · `404` |
-| GET | `/api/friends/{userId}/books` | – | `200 FriendBook[]` (their whole library) · `404` unless you are friends |
+| GET | `/api/friends/{userId}/books` | – | `200 FriendBook[]` (their library without private books) · `404` unless you are friends |
 
 ```json
 // FriendBook

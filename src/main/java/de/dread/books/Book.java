@@ -37,6 +37,8 @@ public class Book extends WithId.AutoUUID implements ManagedEntity.CustomId, Rea
     public Instant finishedAt;
     public Integer pageCount;
     public Integer furthestPage;
+    public Integer rating;
+    public boolean privateBook;
     public Instant createdAt;
     public Instant updatedAt;
     @Embedded
@@ -55,6 +57,16 @@ public class Book extends WithId.AutoUUID implements ManagedEntity.CustomId, Rea
     @Override
     public Integer furthestPageRead() {
         return furthestPage;
+    }
+
+    @Override
+    public Integer rating() {
+        return rating;
+    }
+
+    @Override
+    public void rate(Integer newRating) {
+        rating = newRating;
     }
 
     @Override
@@ -91,10 +103,13 @@ public class Book extends WithId.AutoUUID implements ManagedEntity.CustomId, Rea
         @HQL("where ownerId = :ownerId order by progress.updatedAt desc nulls last, createdAt desc")
         List<Book> listForOwner(UUID ownerId);
 
+        @HQL("where ownerId = :ownerId and not privateBook order by progress.updatedAt desc nulls last, createdAt desc")
+        List<Book> sharedBy(UUID ownerId);
+
         @HQL("""
                 select b from Book b where exists (
                     select 1 from Loan l
-                    where l.borrowerId = :borrowerId and l.status = :status and l.ownerId = b.ownerId
+                    where not b.privateBook and l.borrowerId = :borrowerId and l.status = :status and l.ownerId = b.ownerId
                     and (l.bookId = b.id or l.bookId is null))
                 and exists (
                     select 1 from Friendship f where f.status = :friendship

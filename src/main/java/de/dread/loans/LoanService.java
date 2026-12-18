@@ -93,7 +93,7 @@ public class LoanService {
         if (book != null && book.ownerId.equals(userId)) {
             throw ApiErrors.of(Status.BAD_REQUEST, "you already own this book");
         }
-        if (book == null || !areFriends(userId, book.ownerId)) {
+        if (book == null || book.privateBook || !areFriends(userId, book.ownerId)) {
             throw ApiErrors.notFound();
         }
         if (loans.forBook(userId, bookId).isPresent()) {

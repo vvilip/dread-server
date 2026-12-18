@@ -115,7 +115,7 @@ public class FriendService {
     public List<FriendBookView> library(UUID userId, UUID friendId) {
         friendships.between(userId, friendId).filter(Friendship::accepted).orElseThrow(ApiErrors::notFound);
         List<Loan> mine = loans.fromOwner(userId, friendId);
-        return books.listForOwner(friendId).stream().map(book -> new FriendBookView(book.id, book.title, book.author,
+        return books.sharedBy(friendId).stream().map(book -> new FriendBookView(book.id, book.title, book.author,
                 book.format, book.coverType != null, book.pageCount, lendingState(book, mine))).toList();
     }
 

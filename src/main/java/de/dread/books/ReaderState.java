@@ -27,6 +27,7 @@ public class ReaderState extends WithId.AutoUUID implements ManagedEntity.Custom
     public BookStatus status = BookStatus.PLANNED;
     public Instant finishedAt;
     public Integer furthestPage;
+    public Integer rating;
     @Embedded
     public ReadingProgress progress;
 
@@ -50,6 +51,16 @@ public class ReaderState extends WithId.AutoUUID implements ManagedEntity.Custom
     @Override
     public Integer furthestPageRead() {
         return furthestPage;
+    }
+
+    @Override
+    public Integer rating() {
+        return rating;
+    }
+
+    @Override
+    public void rate(Integer newRating) {
+        rating = newRating;
     }
 
     @Override
